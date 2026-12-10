@@ -1,0 +1,342 @@
+#include <stdio.h>
+#include <stdlib.h>   
+#include <string.h>   // strcspn, strcmp, strcpy
+#include <stdbool.h>  // bool
+#include <time.h>     // time, localtime, strftime (current time for cancel booking)
+
+// Constants
+#define ROWS 5
+#define COLS 4
+#define MAX_BUS 50
+#define MAX_BOOKING 500
+#define ADMIN_FEE 5000
+#define ADMIN_USER "admin"
+#define ADMIN_PASS "admin123"
+
+// Custom types
+struct Bus {
+    char code[10], origin[30], destination[30], departTime[6];
+    int price;
+    int seats[ROWS][COLS];       // 2D seat table: 0 = empty, 1 = taken
+};
+
+struct Booking {
+    char id[16], username[30], busCode[10];
+    int seat, total, canceled;   // canceled: 0 = active, 1 = canceled
+};
+
+struct Bus buses[MAX_BUS];
+int busCount = 0;
+struct Booking bookings[MAX_BOOKING];
+int bookingCount = 0;
+
+
+// ---------- helper functions (same as in dbusstop.c) ----------
+void askText(char *message, char *text, int size) {
+    char line[100];
+    int i;
+    do {
+        printf("%s", message);
+        if (fgets(line, sizeof line, stdin) == NULL) exit(0);   // input closed
+        line[strcspn(line, "\n")] = '\0';                       // remove the \n from fgets
+    } while (line[0] == '\0');
+    line[size - 1] = '\0';                                      // cut text that is too long
+    for (i = 0; line[i] != '\0'; i++)
+        if (line[i] == ' ') line[i] = '_';
+    strcpy(text, line);
+}
+
+int askNumber(char *message) {
+    char text[50];
+    int number = 0;
+    askText(message, text, sizeof text);
+    sscanf(text, "%d", &number);             // letters give 0
+    return number;
+}
+
+char toLower(char c) {
+    if (c >= 'A' && c <= 'Z') return c + 32;
+    return c;
+}
+
+bool sameText(char *a, char *b) {            // compare text, ignore upper/lower case
+    int i = 0;
+    while (a[i] != '\0' && b[i] != '\0') {
+        if (toLower(a[i]) != toLower(b[i])) return false;
+        i++;
+    }
+    return a[i] == b[i];
+}
+
+void loadBuses() {                           // read the bus file line by line
+    FILE *fileBus = fopen("buses.txt", "r");
+    char line[200], seatText[ROWS * COLS + 1];
+    int r, c;
+    struct Bus *b;
+    busCount = 0;
+    if (fileBus == NULL) return;             // no file yet = no bus yet
+    while (busCount < MAX_BUS && fgets(line, sizeof line, fileBus) != NULL) {
+        b = &buses[busCount];
+        if (sscanf(line, "%9s %29s %29s %5s %d %20s", b->code, b->origin, b->destination,
+                   b->departTime, &b->price, seatText) == 6) {
+            for (r = 0; r < ROWS; r++)
+                for (c = 0; c < COLS; c++)
+                    b->seats[r][c] = (seatText[r * COLS + c] == '1');
+            busCount++;
+        }
+    }
+    fclose(fileBus);
+}
+
+void saveBuses() {
+    FILE *fileBus = fopen("buses.txt", "w");
+    int i, r, c;
+    if (fileBus == NULL) { printf("Cannot open the bus file.\n"); return; }
+    for (i = 0; i < busCount; i++) {
+        fprintf(fileBus, "%s %s %s %s %d ", buses[i].code, buses[i].origin, buses[i].destination,
+                buses[i].departTime, buses[i].price);
+        for (r = 0; r < ROWS; r++)
+            for (c = 0; c < COLS; c++) fprintf(fileBus, "%d", buses[i].seats[r][c]);
+        fprintf(fileBus, "\n");
+    }
+    fclose(fileBus);
+}
+
+void loadBookings() {
+    FILE *fileBooking = fopen("bookings.txt", "r");
+    char line[200];
+    struct Booking *k;
+    bookingCount = 0;
+    if (fileBooking == NULL) return;
+    while (bookingCount < MAX_BOOKING && fgets(line, sizeof line, fileBooking) != NULL) {
+        k = &bookings[bookingCount];
+        if (sscanf(line, "%15s %29s %9s %d %d %d", k->id, k->username, k->busCode,
+                   &k->seat, &k->total, &k->canceled) == 6)
+            bookingCount++;
+    }
+    fclose(fileBooking);
+}
+
+int findBus(char *code) {                    // linear search: index of the bus, or -1
+    int i;
+    for (i = 0; i < busCount; i++)
+        if (sameText(buses[i].code, code)) return i;
+    return -1;
+}
+
+int seatsLeft(struct Bus *b) {
+    int r, c, count = 0;
+    for (r = 0; r < ROWS; r++)
+        for (c = 0; c < COLS; c++)
+            if (b->seats[r][c] == 0) count++;
+    return count;
+}
+
+void printBusHeader() {
+    printf("\n%-8s %-14s %-14s %-6s %-9s %s\n", "Code", "Origin", "Destination", "Time", "Price", "Seats left");
+}
+
+void printBus(struct Bus *b) {
+    printf("%-8s %-14s %-14s %-6s %-9d %d\n", b->code, b->origin, b->destination, b->departTime, b->price, seatsLeft(b));
+}
+
+void showBuses() {                           // Bus List
+    int i;
+    loadBuses();
+    if (busCount == 0) { printf("No bus yet.\n"); return; }
+    printBusHeader();
+    for (i = 0; i < busCount; i++) printBus(&buses[i]);
+}
+
+void showSeats(struct Bus *b) {              // seat layout: rows and columns
+    int r, c;
+    printf("\nSeat layout of %s (XX = taken)\n", b->code);
+    for (r = 0; r < ROWS; r++) {
+        for (c = 0; c < COLS; c++) {
+            if (b->seats[r][c] == 1) printf("[XX] ");
+            else printf("[%02d] ", r * COLS + c + 1);
+            if (c == COLS / 2 - 1) printf("   ");   // aisle
+        }
+        printf("\n");
+    }
+}
+
+// ---------- the Book Ticket feature ----------
+void bookTicket(char *username) {
+    char busCode[10], bookingId[16];
+    int index, seat, row, col, total;
+    struct Bus *bus;
+    FILE *fileBooking;
+
+    showBuses();
+    askText("Type bus code: ", busCode, sizeof busCode);
+    index = findBus(busCode);
+    if (index < 0 || seatsLeft(&buses[index]) == 0) { printf("Bus not available.\n"); return; }
+    bus = &buses[index];
+
+    showSeats(bus);
+    while (true) {                           // type seat number until the seat is empty
+        seat = askNumber("Type seat number: ");
+        row = (seat - 1) / COLS;
+        col = (seat - 1) % COLS;
+        if (seat >= 1 && seat <= ROWS * COLS && bus->seats[row][col] == 0) break;
+        printf("Seat not available.\n");
+    }
+
+    loadBookings();
+    sprintf(bookingId, "BK%03d", bookingCount + 1);      // BK001, BK002, ... (bookings are never deleted)
+    total = bus->price + ADMIN_FEE;
+
+    fileBooking = fopen("bookings.txt", "a");            // open booking file to add data
+    if (fileBooking == NULL) { printf("Cannot open the booking file.\n"); return; }
+    bus->seats[row][col] = 1;                            // lock the seat
+    saveBuses();
+    fprintf(fileBooking, "%s %s %s %d %d 0\n", bookingId, username, bus->code, seat, total);
+    fclose(fileBooking);
+
+    printf("\nBooking success!\nBooking ID : %s\nBus        : %s (%s -> %s, %s)\nSeat       : %d\n",
+           bookingId, bus->code, bus->origin, bus->destination, bus->departTime, seat);
+    printf("Total      : Rp %d (ticket Rp %d + admin fee Rp %d)\n", total, bus->price, ADMIN_FEE);
+}
+
+
+// ============================================================
+//  NEW FEATURES: Booking History and Cancel Booking (User)
+// ============================================================
+
+// Write ALL bookings back to bookings.txt (same format as loadBookings reads).
+// Needed because a text file cannot be edited in the middle: we rewrite the whole file.
+void saveBookings() {
+    FILE *fileBooking = fopen("bookings.txt", "w");
+    int i;
+    if (fileBooking == NULL) { printf("Cannot open the booking file.\n"); return; }
+    for (i = 0; i < bookingCount; i++)
+        fprintf(fileBooking, "%s %s %s %d %d %d\n", bookings[i].id, bookings[i].username,
+                bookings[i].busCode, bookings[i].seat, bookings[i].total, bookings[i].canceled);
+    fclose(fileBooking);
+}
+
+// ---------- Booking History ----------
+// Shows every booking that belongs to this user (active and canceled).
+void bookingHistory(char *username) {
+    int i, busIndex, found = 0;
+    struct Booking *k;
+
+    loadBookings();                          // open the booking file and read the data
+    loadBuses();                             // needed to show route and time of each bus
+
+    for (i = 0; i < bookingCount; i++) {
+        k = &bookings[i];
+        if (!sameText(k->username, username)) continue;    // skip bookings of other users
+
+        if (found == 0) printf("\n===== BOOKING HISTORY =====\n");
+        found++;
+
+        printf("\nBooking #%d\n", found);
+        printf("Booking ID : %s\n", k->id);
+        busIndex = findBus(k->busCode);
+        if (busIndex >= 0)
+            printf("Bus        : %s (%s -> %s, %s)\n", k->busCode, buses[busIndex].origin,
+                   buses[busIndex].destination, buses[busIndex].departTime);
+        else
+            printf("Bus        : %s\n", k->busCode);
+        printf("Seat       : %d\n", k->seat);
+        printf("Total      : Rp %d\n", k->total);
+        printf("Status     : %s\n", k->canceled == 0 ? "Active" : "Canceled");
+    }
+
+    if (found == 0) printf("\nNo booking history\n");
+}
+
+// ---------- Cancel Booking (User) ----------
+void cancelBookingUser(char *username) {
+    char bookingId[16], nowTime[6];
+    int i, index = -1, busIndex, row, col;
+    time_t now;
+
+    bookingHistory(username);                // show the history first
+
+    askText("\nType booking ID to cancel: ", bookingId, sizeof bookingId);
+
+    loadBookings();                          // open the booking file
+    loadBuses();                             // and the seat table of every bus
+
+    for (i = 0; i < bookingCount; i++)       // look for this booking id (must belong to this user)
+        if (sameText(bookings[i].id, bookingId) && sameText(bookings[i].username, username)) {
+            index = i;
+            break;
+        }
+
+    // found and still active?
+    if (index < 0 || bookings[index].canceled == 1) {
+        printf("Data not found.\n");
+        return;
+    }
+
+    // before departure time? (compare "HH:MM" text, e.g. "07:45" < "08:00")
+    busIndex = findBus(bookings[index].busCode);
+    now = time(NULL);
+    strftime(nowTime, sizeof nowTime, "%H:%M", localtime(&now));
+    if (busIndex >= 0 && strcmp(nowTime, buses[busIndex].departTime) >= 0) {
+        printf("Cannot cancel. The bus has already departed (%s).\n", buses[busIndex].departTime);
+        return;
+    }
+
+    bookings[index].canceled = 1;            // set status to canceled
+
+    if (busIndex >= 0) {                     // make the seat empty again
+        row = (bookings[index].seat - 1) / COLS;
+        col = (bookings[index].seat - 1) % COLS;
+        buses[busIndex].seats[row][col] = 0;
+        saveBuses();
+    }
+
+    saveBookings();                          // save changes in file
+    printf("Cancel success. Seat %d of %s is available again.\n", bookings[index].seat, bookings[index].busCode);
+}
+
+
+// ---------- sample data and main ----------
+void addSampleBuses() {
+    int r, c;
+    strcpy(buses[0].code, "BUS01");
+    strcpy(buses[0].origin, "Bandung");
+    strcpy(buses[0].destination, "Jakarta");
+    strcpy(buses[0].departTime, "08:00");
+    buses[0].price = 55000;
+    strcpy(buses[1].code, "BUS02");
+    strcpy(buses[1].origin, "Bandung");
+    strcpy(buses[1].destination, "Surabaya");
+    strcpy(buses[1].departTime, "20:30");
+    buses[1].price = 150000;
+    for (r = 0; r < ROWS; r++)
+        for (c = 0; c < COLS; c++) {
+            buses[0].seats[r][c] = 0;
+            buses[1].seats[r][c] = 0;
+        }
+    busCount = 2;
+    saveBuses();
+}
+
+// TEST MENU ONLY: when you merge into the main D'Bustop program, delete this main()
+// and call bookTicket(), bookingHistory() and cancelBookingUser() from the real menu.
+int main() {
+    char username[30];
+    int choice;
+
+    loadBuses();
+    if (busCount == 0) addSampleBuses();
+    askText("Your username: ", username, sizeof username);
+
+    do {
+        printf("\n=== D'BUSTOP ===\n");
+        printf("1. Book ticket\n2. Booking history\n3. Cancel booking\n0. Exit\n");
+        choice = askNumber("Choose: ");
+
+        if (choice == 1) bookTicket(username);
+        else if (choice == 2) bookingHistory(username);
+        else if (choice == 3) cancelBookingUser(username);
+    } while (choice != 0);
+
+    return 0;
+}
