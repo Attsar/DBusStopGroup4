@@ -19,6 +19,7 @@ int isUsernameTaken(const char *username);
 void registerUser();
 void loginUser();
 void userMenu(User currentUser);
+void adminMenu();
 
 int main() {
     int mainChoice;
@@ -41,24 +42,42 @@ int main() {
                 break;
 
             case 3:
-                // login admin function
+                adminMenu();
                 break;
 
             case 0:
                 break;
 
             default:
+                clearInputBuffer();
                 printf("***Menu option invalid, please select another***\n"
                        "-Press enter to continue-\n");
-                getchar();
                 getchar();
                 system("clear");
                 break;
         }
-
+        
     } while (mainChoice != 0); // loops the menu as long as it's not exit
 
     return 0;
+}
+
+// Clears leftover '\n' from scanf("%d", ...)
+void clearInputBuffer() {
+    int ch;
+    while ((ch = getchar()) != '\n' && ch != EOF);
+}
+
+// Safely reads multi-word strings and strips trailing '\n'
+void readString(char *buffer, int size) {
+    if (fgets(buffer, size, stdin) != NULL) {
+        size_t len = strlen(buffer);
+        if (len > 0 && buffer[len - 1] == '\n') {
+            buffer[len - 1] = '\0';
+        } else {
+            clearInputBuffer();
+        }
+    }
 }
 
 void userMenu(User currentUser) {
@@ -109,24 +128,6 @@ void userMenu(User currentUser) {
         }
 
     } while (userMenuChoice != 0); // loops the menu as long as it's not exit
-}
-
-// Clears leftover '\n' from scanf("%d", ...)
-void clearInputBuffer() {
-    int ch;
-    while ((ch = getchar()) != '\n' && ch != EOF);
-}
-
-// Safely reads multi-word strings and strips trailing '\n'
-void readString(char *buffer, int size) {
-    if (fgets(buffer, size, stdin) != NULL) {
-        size_t len = strlen(buffer);
-        if (len > 0 && buffer[len - 1] == '\n') {
-            buffer[len - 1] = '\0';
-        } else {
-            clearInputBuffer();
-        }
-    }
 }
 
 // Checks users.dat to prevent duplicate usernames
@@ -268,4 +269,64 @@ void loginUser() {
         getchar();
         system("clear");
     }
+}
+
+void adminMenu() {
+    int adminMenuChoice;
+    do {
+        printf("===== Admin Menu =====\n");
+        printf("Logged in as Admin\n");//logged in as
+        printf("1. Manage Bus Schedule\n"
+               "2. View Bus Schedule\n"
+               "3. View Seat Layout\n"
+               "4. Cancel Passenger Booking\n"
+               "5. Ticket Sales Report\n"
+               "6. Sort Bus Schedules\n"
+               "7. Search Bus Schedules\n"
+               "0. Log Out\n");
+        printf("Select a menu: ");
+        scanf("%d", &adminMenuChoice);
+
+        switch (adminMenuChoice) {
+            case 1:
+                // manage bus schedule function
+                break;
+
+            case 2:
+                // view bus schedule function
+                break;
+
+            case 3:
+                // view seat layout function
+                break;
+
+            case 4:
+                // cancel passenger booking function
+                break;
+
+            case 5:
+                // ticket sales report function
+                break;
+
+             case 6:
+                // sort bus schedule function
+                break;
+    
+             case 7:
+                // search bus schedule function
+                break;
+    
+            case 0:
+                break;
+
+            default:
+                clearInputBuffer();
+                printf("***Menu option invalid, please select another***\n"
+                       "-Press enter to continue-\n");
+                getchar();
+                system("clear");
+                break;
+        }
+
+    } while (adminMenuChoice != 0); // loops the menu as long as it's not exit
 }
