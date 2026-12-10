@@ -13,13 +13,26 @@ typedef struct {
 } User;
 
 // Function prototypes
+//=== input functions ===
 void clearInputBuffer();
 void readString(char *buffer, int size);
+//=======================================
+
+//=== int main functions ===
 int isUsernameTaken(const char *username);
 void registerUser();
 void loginUser();
 void userMenu(User currentUser);
 void adminMenu();
+//=======================================
+
+//=== user menu functions === 
+//functions here
+//=======================================
+
+//=== admin menu functions ===
+//functions here
+//=======================================
 
 int main() {
     int mainChoice;
@@ -281,7 +294,7 @@ void adminMenu() {
                "3. View Seat Layout\n"
                "4. Cancel Passenger Booking\n"
                "5. Ticket Sales Report\n"
-               "6. Sort Bus Schedules\n"
+               "6. Sort Bus Schedules\n"               
                "7. Search Bus Schedules\n"
                "0. Log Out\n");
         printf("Select a menu: ");
