@@ -7,6 +7,8 @@
 #define BOOKING_FILE "bookings.txt"
 #define TOTAL_SEATS 10
 #define MAX_DATA 100
+#define ADMINPASS "admin"
+#define ADMINUSER "admin"
 
 char seatList[10][5] = {
     "A1", "A2", "A3", "A4", "A5",
@@ -45,6 +47,7 @@ struct Booking {
 int isUsernameTaken(char username[]);
 void registerUser();
 void loginUser();
+void loginAdmin();
 void userMenu(struct User currentUser);
 void adminMenu();
 //=======================================
@@ -71,7 +74,7 @@ void manageBusSchedule();
 void addSchedule();
 void editSchedule();
 void deleteSchedule();
-void LayoutviewSeat();
+void viewSeatLayout();
 int releaseSeat(char targetBusCode[], char targetSeatCode[]);
 void cancelPassengerBooking();
 void ticketSalesReport();
@@ -100,7 +103,7 @@ int main() {
                 break;
 
             case 3:
-                adminMenu();
+                loginAdmin();
                 break;
 
             case 0:
@@ -281,7 +284,9 @@ void loginUser() {
     struct User tempUser;
     struct User loggedInUser;
     int isAuthenticated = 0;
+    int attempts = 3;
 
+while(attempts > 0 && isAuthenticated == 0){
     system("cls");
     printf("===== Login As User =====\n");
 
@@ -335,11 +340,18 @@ void loginUser() {
         userMenu(loggedInUser);
         system("cls");
     } else {
-        printf("\n***Invalid username or password***\n"
-               "-Press enter to continue-\n");
+        attempts--;
+        printf("\n***Invalid username or password***\n");
+        if(attempts==0){
+            printf("Maximum login attempts reached!\n");
+        }else {
+            printf("Login failed! Attempts remaining: %d\n",attempts);
+        }
+        printf("-Press enter to continue-\n");
         getchar();
         system("cls");
     }
+}
 }
 
 void adminMenu() {
@@ -404,6 +416,47 @@ void adminMenu() {
     } while (adminMenuChoice != 0);
 }
 
+void loginAdmin() {
+    char inputUser[50], inputPass[50];
+    int attempts = 3, isFound = 0;
+    while (attempts > 0 && isFound == 0) {
+        system("cls");
+        printf("--- ADMIN LOGIN ---\n");
+        printf("Username: ");
+        fgets(inputUser, 50, stdin);
+        inputUser[strcspn(inputUser, "\n")] = '\0';
+
+        printf("Password: ");
+        fgets(inputPass, 50, stdin);
+        inputPass[strcspn(inputPass, "\n")] = '\0';
+
+      
+        if (strcmp(inputUser, ADMINUSER) == 0 &&
+            strcmp(inputPass, ADMINPASS) == 0) {
+            isFound = 1;
+            
+            }
+            if (isFound == 1) {
+                printf("Login successful! Welcome, Admin.\n");
+                printf("-Press enter to continue-\n");
+                getchar();
+                system("cls");
+                adminMenu();
+            } else {
+                attempts--;
+                printf("\n***Invalid username or password***\n");
+                if(attempts==0){
+                    printf("Maximum login attempts reached!\n");
+                }else {
+                    printf("Login failed! Attempts remaining: %d\n",attempts);
+                 }
+                printf("-Press enter to continue-\n");
+            getchar();
+            system("cls");
+        }     
+    }
+}
+
 //=== helper functions ===
 
 int loadSchedules(struct Schedule list[]) {
@@ -430,9 +483,7 @@ int loadSchedules(struct Schedule list[]) {
             fscanf(fp, "%d", &list[count].seats[j]);
         }
 
-        int ch;
-        while ((ch = fgetc(fp)) != '\n' && ch != EOF);
-
+        fgetc(fp);
         count++;
     }
 
