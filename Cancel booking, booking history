@@ -1,9 +1,4 @@
-// ======================================================================
-// D'Bustop - Cancel Booking (standalone)
-// Extracted from DBusStopFINALNEEDCHECK.c
-// Contains: cancelBookingUser (user) and cancelPassengerBooking (admin)
-// plus the supporting structs, constants, and helper functions they need.
-// ======================================================================
+//Cancel boking
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -401,3 +396,198 @@ void cancelPassengerBooking() {
     getchar();
     system("cls");
 }
+
+//Booking history
+
+// ======================================================================
+// D'Bustop - Booking History (standalone)
+// Extracted from DBusStopFINALNEEDCHECK.c
+// Contains: bookingHistory (user) plus the supporting structs,
+// constants, and load functions it needs.
+// ======================================================================
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define TOTAL_SEATS 10
+#define MAX_DATA 100
+
+struct User {
+    char username[50];
+    char password[50];
+    char fullName[100];
+    char phone[20];
+    char email[100];
+};
+
+
+struct Schedule {
+    char busCode[15];
+    char originCity[50];
+    char destinationCity[50];
+    int depHour;
+    int depMinute;
+    int ticketPrice;
+    int seats[10]; // 0 = available, 1 = booked
+};
+
+
+struct Booking {
+    char bookingId[20];
+    char username[50];
+    char busCode[15];
+    char seatCode[5];
+    int ticketPrice;
+    char status[15]; // "ACTIVE" or "CANCELLED"
+};
+
+//=============== Function prototypes ===============
+int loadSchedules(struct Schedule list[]);
+int loadBookings(struct Booking list[]);
+void bookingHistory(struct User currentUser);
+
+//=============== Test main (remove when merging into the main program) ===============
+int main() {
+    struct User u;
+    printf("Username: ");
+    fgets(u.username, sizeof(u.username), stdin);
+    u.username[strcspn(u.username, "\n")] = '\0';
+    bookingHistory(u);
+    return 0;
+}
+
+//=============== Data helpers ===============
+int loadSchedules(struct Schedule list[]) {
+    FILE *fp = fopen("schedules.txt", "r");
+    if (fp == NULL) {
+        return 0;
+    }
+
+    int count = 0;
+    while (count < MAX_DATA && fgets(list[count].busCode, sizeof(list[count].busCode), fp) != NULL) {
+        list[count].busCode[strcspn(list[count].busCode, "\n")] = '\0';
+
+        fgets(list[count].originCity, sizeof(list[count].originCity), fp);
+        list[count].originCity[strcspn(list[count].originCity, "\n")] = '\0';
+
+        fgets(list[count].destinationCity, sizeof(list[count].destinationCity), fp);
+        list[count].destinationCity[strcspn(list[count].destinationCity, "\n")] = '\0';
+
+        fscanf(fp, "%d %d %d",
+               &list[count].depHour,
+               &list[count].depMinute,
+               &list[count].ticketPrice);
+        for (int j = 0; j < TOTAL_SEATS; j++) {
+            fscanf(fp, "%d", &list[count].seats[j]);
+        }
+
+        fgetc(fp);
+        count++;
+    }
+
+    fclose(fp);
+    return count;
+}
+
+int loadBookings(struct Booking list[]) {
+    FILE *fp = fopen("bookings.txt", "r");
+    if (fp == NULL) {
+        return 0;
+    }
+
+    int count = 0;
+    while (count < MAX_DATA && fgets(list[count].bookingId, sizeof(list[count].bookingId), fp) != NULL) {
+        list[count].bookingId[strcspn(list[count].bookingId, "\n")] = '\0';
+
+        fgets(list[count].username, sizeof(list[count].username), fp);
+        list[count].username[strcspn(list[count].username, "\n")] = '\0';
+
+        fgets(list[count].busCode, sizeof(list[count].busCode), fp);
+        list[count].busCode[strcspn(list[count].busCode, "\n")] = '\0';
+
+        fgets(list[count].seatCode, sizeof(list[count].seatCode), fp);
+        list[count].seatCode[strcspn(list[count].seatCode, "\n")] = '\0';
+
+        fscanf(fp, "%d", &list[count].ticketPrice);
+        fgetc(fp);
+
+        fgets(list[count].status, sizeof(list[count].status), fp);
+        list[count].status[strcspn(list[count].status, "\n")] = '\0';
+
+        count++;
+    }
+
+    fclose(fp);
+    return count;
+}
+
+//=============== Booking history ===============
+void bookingHistory(struct User currentUser) {
+    system("cls");
+    printf("===== Booking History =====\n");
+
+    struct Booking bookings[MAX_DATA];
+    int bookCount = loadBookings(bookings);
+
+    struct Schedule schedules[MAX_DATA];
+    int schedCount = loadSchedules(schedules);
+
+    int found = 0;
+    printf("-----------------------------------------------------------------------------------------------------\n");
+    printf("%-4s | %-10s | %-8s | %-25s | %-6s | %-5s | %-10s | %-10s\n",
+           "No", "Booking ID", "Bus", "Route", "Time", "Seat", "Total", "Status");
+    printf("-----------------------------------------------------------------------------------------------------\n");
+
+    for (int i = 0; i < bookCount; i++) {
+        if (strcmp(bookings[i].username, currentUser.username) == 0) {
+            found++;
+            int busIndex = -1;
+            for (int j = 0; j < schedCount; j++) {
+                if (strcmp(schedules[j].busCode, bookings[i].busCode) == 0) {
+                    busIndex = j;
+                    break;
+                }
+            }
+
+            char route[105];
+            if (busIndex != -1) {
+                strcpy(route, schedules[busIndex].originCity);
+                strcat(route, " -> ");
+                strcat(route, schedules[busIndex].destinationCity);
+
+                printf("%-4d | %-10s | %-8s | %-25s | %02d:%02d  | %-5s | Rp %-7d | %-10s\n",
+                       found,
+                       bookings[i].bookingId,
+                       bookings[i].busCode,
+                       route,
+                       schedules[busIndex].depHour,
+                       schedules[busIndex].depMinute,
+                       bookings[i].seatCode,
+                       bookings[i].ticketPrice,
+                       bookings[i].status);
+            } else {
+                strcpy(route, "N/A");
+
+                printf("%-4d | %-10s | %-8s | %-25s | %-6s | %-5s | Rp %-7d | %-10s\n",
+                       found,
+                       bookings[i].bookingId,
+                       bookings[i].busCode,
+                       route,
+                       "--:--",
+                       bookings[i].seatCode,
+                       bookings[i].ticketPrice,
+                       bookings[i].status);
+            }
+        }
+    }
+    printf("-----------------------------------------------------------------------------------------------------\n");
+
+    if (found == 0) {
+        printf("No booking history found.\n");
+    }
+
+    printf("\n-Press enter to continue-\n");
+    getchar();
+    system("cls");
+}
+
